@@ -39,7 +39,7 @@ apply that one instead.
 complier doctor
 ```
 
-It needs complier itself, Java 11+ (the CEL verifier) and the user's own licensed FDR. If a line shows
+It needs complier itself, Java 11+ (the CEL verifier) and ProB (install.sh downloads it). If a line shows
 ✗, tell the user which part is missing and point them to complier's README; you can still draft the
 workflow for them, but it can't be saved (saving proves it) or applied until `doctor` says `ready`.
 
@@ -74,11 +74,9 @@ Tested =
   [] Permit(other, \ _ @ Tested)
   [] Permit(test, \ v @ if v == done then Tested else Untested)
   [] Permit(commit, \ v @ if v == done then SKIP else Tested)
-
-Agent  = ControllableCHAOS
-System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
-                    <{|attempt|}, {refuse}>)
 ```
+
+Don't define `Agent` or `System`: complier defines both.
 
 End the policy with `SKIP` once the workflow's goal is reached: that is what releases the session.
 Every state should permit a catch-all step (`other`), or you will be stuck on ordinary commands.
@@ -160,7 +158,7 @@ complier workflow save <name> /tmp/complier-workflow-<name> \
 ```
 
 Claude Code asks the user to confirm this command. Codex can't ask, so there complier refuses it and
-tells you the command: show it to the user and ask them to run it in their own terminal. `save` proves the spec with FDR and every unit with
+tells you the command: show it to the user and ask them to run it in their own terminal. `save` proves the spec with ProB and every unit with
 the CEL verifier, and saves nothing that fails; fix the draft and run it again. `--noticed` records
 where the workflow came from, so the user can later see which kinds of work produce workflows.
 Overwriting an existing workflow needs `--replace`, and the user's agreement.

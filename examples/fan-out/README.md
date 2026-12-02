@@ -19,7 +19,7 @@ last third of each month, scored by RMSLE (`workspace/TASK.md`).
 Policy = Pipeline(<Plan, FanOut(<Worker(worker1), Worker(worker2), Worker(worker3)>, Gather)>)
 ```
 
-FDR proves, before anything runs, that no worker acts before the hand-off, nothing is chosen before
+ProB proves, before anything runs, that no worker acts before the hand-off, nothing is chosen before
 every submission has scored, and the planner makes no call at all from the hand-off until the last
 submission. [`claude-code.yaml`](claude-code.yaml) says which calls are which steps: the three
 scripts, and `work` for everything else. Reading files is passed through.

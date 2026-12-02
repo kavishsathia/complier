@@ -24,4 +24,4 @@ SRC=$(dirname "$(find "$TMP/x" -maxdepth 3 -name probcli -type f | head -1)")
 rm -rf "$DEST"
 mkdir -p "$(dirname "$DEST")"
 mv "$SRC" "$DEST"
-"$DEST/probcli" -version | sed -n 2p | sed "s|^ *|prob/fetch.sh: ProB |; s|\$| in $DEST|"
+"$DEST/probcli" -version | sed -n 2p | sed "s|^ *VERSION|$(basename "$0"): ProB|; s|\$| in $DEST|"
