@@ -31,19 +31,26 @@ Live demo and walkthrough: [complier.dev](https://www.complier.dev)
 - **Translation units are proven before they load.** Google's CEL verifier (with Z3) checks that no
   call matches two rules and every call matches a rule or the fallback. A unit that isn't proven
   is refused. See [`cel/README.md`](cel/README.md).
-- **Contracts are CSP policies, proven and compiled by ProB.** A spec defines `Act`, `Value`,
+- **Contracts are CSP policies, proven and compiled by FDR.** A spec defines `Act`, `Value`,
   `Returns(x)` and a `Policy` over `attempt`, `allow`, `deny` and `result`, built from `Permit` and
-  `Deny`. complier's prelude defines the agent and the system it runs in, `Agent` and `System`, which
-  the spec's own assertions can name (`assert Safe [T= System \ diff(Events, {|allow|})`).
+  `Deny`, and it states its agent and system explicitly:
+
+  ```csp
+  Agent  = ControllableCHAOS
+  System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                      <{|attempt|}, {refuse}>)
+  ```
 
   With several agents, the spec declares `datatype Role`, every event carries the role
-  (`attempt.writer.submit`), and each agent is its own `ControllableCHAOS`. An agent's calls are
-  attempted as its `COMPLIER_ROLE`.
+  (`attempt.writer.submit`), and each agent is its own `ControllableCHAOS`:
+  `Agent = ||| r : Role @ ControllableCHAOS(r)`. An agent's calls are attempted as its
+  `COMPLIER_ROLE`.
 
-  At `machine up`, [ProB](https://prob.hhu.de) checks that the policy answers every attempt it
-  takes, can't leave an agent waiting, is deterministic, and passes the spec's own assertions, then
-  compiles it into an automaton. The daemon only walks that automaton; complier doesn't interpret
-  CSP itself. See [`prob/README.md`](prob/README.md).
+  At `machine up`, FDR checks that `Agent` is `ControllableCHAOS` (one per role) and `System` is that
+  composition (so every property is proven against the most general agent), that the policy
+  answers every attempt it takes, can't leave an agent waiting, is deterministic, and passes the
+  spec's own assertions, then compiles it into an automaton. The daemon only walks that automaton;
+  complier doesn't interpret CSP itself.
 - **Allow, deny or refuse.** A call becomes `attempt.<role>.<action>`. If the policy offers it, the
   policy's own `allow` or `deny` edge is the verdict; if not, the call is refused and the policy
   stays where it was. Only allowed calls run.
@@ -64,8 +71,7 @@ Live demo and walkthrough: [complier.dev](https://www.complier.dev)
 | [`packages/`](packages) | Reviewed metadata for each MCP server (`complier gen` writes here) | `packages/notion/service.yaml` |
 | [`examples/`](examples) | A translation unit for Notion, a small runnable demo machine and a saved-workflow example | `examples/units/notion.yaml`, `examples/demo/`, `examples/workflows/` |
 | [`patterns/`](patterns) | The pattern library: multi-agent topologies (pipeline, dispatcher, fan-out, hierarchy, generator/critic, refinement, advisor, guard) as CSP processes, with a proven example of each | `patterns/patterns.csp`, `patterns/examples/` |
-| [`prob/`](prob) | How complier has ProB prove a policy and compile its automaton; `fetch.sh` downloads ProB | `prob/fetch.sh` |
-| [`fdr/`](fdr) | An earlier standalone guard demo on FDR's C++ API, from before complier used ProB | `fdr/demo.sh` |
+| [`fdr/`](fdr) | `complier-fdr`, which has FDR prove a policy and compile its automaton (bring your own FDR), and an earlier standalone guard demo | `fdr/build-complier-fdr.sh` |
 
 ## Quickstart
 
@@ -116,13 +122,15 @@ cel/build.sh         # ends with: cel/build.sh: wrote .../cel/build/backend.json
 
 ### CLI
 
-Needs Rust (edition 2024), the CEL backend above and ProB. macOS or Linux.
+Needs Rust (edition 2024), the CEL backend above and FDR. macOS or Linux.
 
-ProB ([prob.hhu.de](https://prob.hhu.de), free under the EPL) proves and compiles policies. Download
-it into the checkout:
+**FDR is not included.** complier uses your own copy: download FDR 4 from
+[cocotec.io/fdr](https://cocotec.io/fdr/) and run it once to get its licence. The licence is free
+for academic work and personal research; other use needs a commercial licence from its makers (see
+[their licensing terms](https://cocotec.io/fdr/licensing.html)). Then build the bridge to it:
 
 ```sh
-prob/fetch.sh                         # ends with: fetch.sh: ProB 1.16.1-final ... in .../prob/ProB
+fdr/build-complier-fdr.sh             # macOS: FDR from /Applications/FDR4.app; Linux: see fdr/README.md
 ```
 
 ```sh
@@ -205,7 +213,7 @@ What differs in Codex, and how complier handles it:
 The plugin's `complier-workflows` skill has Claude notice when you ask for work that looks
 repeatable (an order, or a gate such as "only commit once the tests pass") and ask whether to make it
 a complier workflow. If you say yes, it drafts a spec and units, and `complier workflow save` proves
-them (ProB and the CEL verifier) and keeps them in `~/.complier/workflows/<name>/` on your computer.
+them (FDR and the CEL verifier) and keeps them in `~/.complier/workflows/<name>/` on your computer.
 If you then also agree to apply it, `complier workflow apply` binds that Claude Code session to the
 workflow, and the plugin's hooks check its tool calls from then on. The plugin's hook also has
 Claude Code ask you to confirm each `save`, `apply` and `rm` command before it runs. New
@@ -215,7 +223,7 @@ Set it up once (the `workflow` command is new, so build complier from a checkout
 has it):
 
 ```sh
-cel/build.sh && prob/fetch.sh              # the CEL backend, and ProB
+cel/build.sh && fdr/build-complier-fdr.sh   # the CEL backend, and the bridge to your licensed FDR
 cargo install --path cli --locked           # puts `complier` in ~/.cargo/bin; Claude Code needs it on PATH
 complier doctor                             # ends with: ready
 ```
@@ -253,7 +261,7 @@ Tests: `cargo test --manifest-path cli/Cargo.toml` (they run the real CEL backen
   by the daemon before it runs, and fails closed.
 - YAML translation units with CEL rules, proven disjoint and exhaustive at load time; calls outside
   the unit's domain, ambiguous calls and rule errors are refused.
-- Policies in CSPm (the language FDR and ProB accept), proven and compiled by ProB at `machine up`;
+- Policies in CSPm with the full language FDR accepts, proven and compiled by FDR at `machine up`;
   every call is allowed, denied or refused, and the agent gets the reason.
 - The plugin's other hooks: session context, and holding an idle agent's Stop until it can act.
 - Saved workflows (`complier workflow`), applied to one Claude Code or Codex session at a time, and the
@@ -261,7 +269,7 @@ Tests: `cargo test --manifest-path cli/Cargo.toml` (they run the real CEL backen
 - Agents acting at the same time, one call in flight per role, and held calls: an attempt the
   policy answers only after other agents have acted, while the agent's call waits.
 - The pattern library (`include "patterns.csp"`), with an example of each pattern whose guarantee
-  ProB proves; [complier.dev/patterns](https://www.complier.dev/patterns) animates them.
+  FDR proves; [complier.dev/patterns](https://www.complier.dev/patterns) animates them.
 - Only agents' actions (controllable events) for now: nothing observes the world.
 
 ## Licence

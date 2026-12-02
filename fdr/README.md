@@ -1,17 +1,97 @@
-# FDR: the earlier guard demo
-
-complier proves and compiles policies with ProB now ([`prob/README.md`](../prob/README.md)). This
-folder keeps the standalone guard demo that came before it, on FDR's C++ API.
+# FDR in complier
 
 FDR is not included. You download it and get a licence from its makers (see [Setup](#setup)): free
 for academic work and personal research, a commercial licence otherwise
 ([terms](https://cocotec.io/fdr/licensing.html)). Nothing from FDR is in this repository.
 
-## The guard demo
+## complier-fdr
+
+`src/complier_fdr.cc` is what complier's daemon runs at `complier machine up`. FDR proves the
+spec's policy and compiles it into the automaton the daemon walks; complier never interprets CSP.
+
+```sh
+fdr/build-complier-fdr.sh                 # writes build/complier-fdr and build/backend.json
+fdr/build/complier-fdr compile examples/demo/draft.csp
+```
+
+A spec defines `Act` (its actions), `Value` and `Returns(x)` (what each action's calls return),
+`Policy`, and, explicitly, its agent and the system the policy runs in:
+
+```csp
+datatype Act = draft | recreate | other
+datatype Value = done | failed
+Returns(_) = {done, failed}
+
+Policy   = Draft
+Draft    = Permit(draft, \ _ @ Recreate) [] Deny(other, Draft)
+Recreate = Permit(recreate, \ _ @ Draft) [] Deny(other, Recreate)
+
+Agent  = ControllableCHAOS
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {refuse}>)
+```
+
+complier-fdr appends a prelude with the paper's encoding. It provides the builtins the spec uses;
+it doesn't define `Agent` or `System`:
+
+```csp
+channel attempt, allow, deny : Act
+channel result : Act.Value
+channel refuse
+Permit(x, P) = attempt.x -> allow.x -> result.x?v : Returns(x) -> P(v)
+Deny(x, P)   = attempt.x -> deny.x -> P
+ControllableCHAOS = (STOP |~| (|~| x:Act @ attempt.x -> Await(x))) [] (refuse -> ControllableCHAOS)
+Await(x) = allow.x -> (|~| v : Returns(x) @ result.x.v -> ControllableCHAOS) [] deny.x -> ControllableCHAOS
+ComplierGuard(W) = W ||| RUN({refuse})
+ComplierSystem = prioritise(ControllableCHAOS [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy), <{|attempt|}, {refuse}>)
+```
+
+With more than one agent, the spec declares `datatype Role` and each agent is its own
+`ControllableCHAOS`. Every event carries the role that made it, and `Permit`/`Deny` take the role
+first:
+
+```csp
+datatype Role = writer | reviewer
+...
+Policy = Permit(writer, submit, \ _ @ Permit(reviewer, review, \ _ @ Policy))
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)
+```
+
+The prelude for such a spec has `channel attempt, allow, deny : Role.Act`, `result : Role.Act.Value`
+and `refuse : Role`, `ControllableCHAOS(r)` for each role, and `ComplierAgent = ||| r : Role @
+ControllableCHAOS(r)`. Admission checks `Agent` against `ComplierAgent`. The daemon takes each
+call as `attempt.<COMPLIER_ROLE>.<action>`, so an agent can take only the steps the policy gives
+its role, and a role the spec doesn't list is refused. Exchanges are still one at a time: while
+one agent's call is running, the others are refused and their Stop hooks wait.
+
+Those names (and anything starting with `Complier`) are reserved. A spec without `Agent` or
+`System` doesn't load. A policy is admitted only if FDR shows that:
+
+| check | assertion |
+| --- | --- |
+| the agent is the most general one (one per role, with roles) | `ControllableCHAOS [FD= Agent` and `Agent [FD= ControllableCHAOS` (`ComplierAgent` with roles) |
+| the system is that agent against the guarded policy | `ComplierSystem [FD= System` and `System [FD= ComplierSystem` |
+| every attempt the policy takes is answered with allow or deny, and every result it can return is accepted | `ComplierHandshake [FD= Policy` |
+| no agent is left waiting for a verdict | `System :[deadlock free [F]]` |
+| each verdict is determined | `Policy :[deterministic [FD]]` |
+| the spec's own properties hold | every `assert` in the spec, e.g. `Safe [T= System \ diff(Events, {\|allow\|})` |
+
+A failed check comes back with FDR's counterexample trace. Then `normal(Policy)` is compiled and
+every state and transition is printed as JSON. The daemon answers a call by following
+`attempt.x` and then the policy's `allow.x` or `deny.x` edge, or refuses it if the current
+state doesn't offer the attempt, which keeps the state as `ComplierGuard` and `prioritise` say.
+
+On macOS, FDR is x86_64 only, so complier-fdr is built for x86_64 and runs under Rosetta on Apple
+silicon. On Linux, the setup below applies.
+
+# The earlier guard demo
 
 A standalone C++ program that uses FDR's C++ API to load a CSP policy, check it, compile it into
-a state machine, and then decide an agent's tool calls one by one. It predates the
-attempt/allow/deny encoding: here agents attempt bare events of `A` and refusals are events of
+a state machine, and then decide an agent's tool calls one by one. It predates complier-fdr and
+the attempt/allow/deny encoding: here agents attempt bare events of `A` and refusals are events of
 `R`.
 
 ## The guard

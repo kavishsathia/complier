@@ -4,8 +4,8 @@
 --
 --   include "patterns.csp"
 --
--- complier supplies this file (it's built into it), so the include needs no copy next to the
--- spec. Every pattern is an ordinary process over the prelude's channels, so ProB proves a policy
+-- complier-fdr supplies this file (it's built into it), so the include needs no copy next to the
+-- spec. Every pattern is an ordinary process over the prelude's channels, so FDR proves a policy
 -- built from them like any other.
 --
 -- The patterns take two kinds of argument:
@@ -33,7 +33,7 @@ Dispatcher(Route, Specialist) = Route(\ d @ Specialist(d) ; Dispatcher(Route, Sp
 
 -- Parallel fan-out/gather: the branches run at the same time, and Gather starts once every one of
 -- them has ended. Each branch is its own agents: branches that share a role's calls make the policy
--- nondeterministic, and complier refuses it.
+-- nondeterministic, and FDR refuses it.
 FanOut(Branches, Gather) = Together(Branches) ; Gather
 Together(<>) = SKIP
 Together(<B>^Bs) = B ||| Together(Bs)
@@ -68,7 +68,7 @@ Guard(r, x, Judge, K, P) = attempt.r.x -> Judge(allow.r.x -> result.r.x?v : Retu
 
 -- Properties, for a spec's own assertions about its policy (assert Before(E, B) [T= Policy). Each
 -- is a process whose traces are exactly the ones with the property, and which may end at any point;
--- ProB checks the policy has no other trace.
+-- FDR checks the policy has no other trace.
 
 -- No event in B happens before some event in E has.
 Before(E, B) = SKIP [] ([] x : diff(Events, B) @ x -> (if member(x, E) then Anything else Before(E, B)))

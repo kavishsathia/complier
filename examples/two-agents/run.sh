@@ -4,7 +4,7 @@
 #
 #   examples/two-agents/run.sh [--harness claude|codex] [OUT_DIR]
 #
-# Needs complier on PATH with the CEL backend and ProB (`complier doctor` says ready). Copies
+# Needs complier on PATH with its CEL and FDR backends (`complier doctor` says ready). Copies
 # workspace/ to OUT_DIR, starts machine review-gate, runs both agents at once (each bound by
 # COMPLIER_MACHINE/COMPLIER_ROLE), then prints the machine's log. HARNESS (or COMPLIER_HARNESS)
 # chooses the harness when --harness isn't given; COMPLIER_STATE is complier's state folder (default

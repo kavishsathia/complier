@@ -1,6 +1,6 @@
 -- Demo machine: the writer drafts, then recreates, in turn. Out of turn (a second draft before a
 -- recreate, or a recreate first) is refused, and any other Notion write, which
--- examples/demo/draft.yaml translates to `other`, is denied. ProB proves and compiles this at
+-- examples/demo/draft.yaml translates to `other`, is denied. FDR proves and compiles this at
 -- `complier machine up`.
 datatype Act = draft | recreate | other
 datatype Value = done | failed

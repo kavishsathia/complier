@@ -34,15 +34,19 @@ Returns(_)      = {done, failed}
 Policy = GeneratorCritic(Step(writer, draft), Judgement(critic, review, {pass})) ; Step(writer, publish)
 
 assert Before({result.critic.review.pass}, {|attempt.writer.publish|}) [T= Policy
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)
 ```
 
-complier has the library built in (`cli/src/prob.rs` embeds this file), so the include needs no
-copy next to the spec. Only specs that declare `datatype Role` can include it.
+complier-fdr has the library built in (`fdr/build-complier-fdr.sh` embeds this file), so the
+include needs no copy next to the spec. Only specs that declare `datatype Role` can include it.
 
 ## Examples
 
 [`examples/`](examples) has one runnable spec per pattern. Each one's own assertion states the
-pattern's guarantee, and ProB proves it at `complier machine up`; breaking the pattern gets the spec
+pattern's guarantee, and FDR proves it at `complier machine up`; breaking the pattern gets the spec
 refused on that assertion. To play one by hand:
 
 ```sh

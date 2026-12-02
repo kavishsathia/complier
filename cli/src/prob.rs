@@ -6,7 +6,7 @@
 //   2. admission: every check below, and every `assert` in the spec, in one probcli run. A failed
 //      check comes back with ProB's counterexample.
 //   3. compilation: probcli explores `MAIN = Policy` and writes its state space; complier removes τ
-//      and determinises it (the policy is proven deterministic, so this is normal(Policy)).
+//      and determinises it (the policy is proven deterministic, so this is FDR's normal(Policy)).
 //
 // The spec doesn't write `Agent` or `System`: the prelude defines them. ProB has no `prioritise`,
 // and none is needed for what is checked. A refusal leaves the policy and the agent where they were,
