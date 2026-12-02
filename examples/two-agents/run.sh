@@ -38,6 +38,16 @@ OUT=${1:-$(mktemp -d "${TMPDIR:-/tmp}/complier-two-agents.XXXXXX")}
 mkdir -p "$OUT"
 cp -R "$HERE/workspace" "$OUT/workspace"
 
+# Runs a command for at most $1 seconds: with timeout (GNU coreutils) or gtimeout where there is one,
+# else with perl's alarm (macOS ships no timeout). A command stopped early exits 124 (timeout) or 142
+# (alarm).
+limit() {
+  if command -v timeout >/dev/null; then timeout "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$@"
+  else perl -e 'alarm shift; exec @ARGV or die "run.sh: $ARGV[0]: $!\n"' "$@"
+  fi
+}
+
 STATE=${COMPLIER_STATE:-$HOME/.complier}
 LOG=$STATE/machines/$MACHINE.log
 complier machine down "$MACHINE" >/dev/null 2>&1 || true
@@ -68,15 +78,15 @@ for role in writer reviewer; do
     # Codex names its session itself: it's the thread id its JSON events start with.
     read -r -a extra <<< "${CODEX_ARGS:-}"
     echo "$role: Codex session (its id is written to $role.session once it starts)"
-    ( cd "$OUT/workspace" && timeout "${CODEX_TIMEOUT:-1800}" complier agent --harness codex --machine "$MACHINE" --role "$role" "$prompt" -- \
+    ( status=0
+      cd "$OUT/workspace" && limit "${CODEX_TIMEOUT:-1800}" complier agent --harness codex --machine "$MACHINE" --role "$role" "$prompt" -- \
         ${extra[@]+"${extra[@]}"} exec --json --skip-git-repo-check --sandbox "${CODEX_SANDBOX:-workspace-write}" \
-        ${CODEX_MODEL:+--model "$CODEX_MODEL"} < /dev/null > "$OUT/$role.jsonl" 2> "$OUT/$role.stderr"
-      status=$?
+        ${CODEX_MODEL:+--model "$CODEX_MODEL"} < /dev/null > "$OUT/$role.jsonl" 2> "$OUT/$role.stderr" || status=$?
       python3 -c 'import json,sys
 for line in open(sys.argv[1]):
     if line.startswith("{") and json.loads(line).get("type") == "thread.started":
         print(json.loads(line)["thread_id"]); break' "$OUT/$role.jsonl" > "$OUT/$role.session" || true
-      [ "$status" = 124 ] && echo "$role: stopped after ${CODEX_TIMEOUT:-1800}s (CODEX_TIMEOUT)" >&2
+      case "$status" in 124 | 142) echo "$role: stopped after ${CODEX_TIMEOUT:-1800}s (CODEX_TIMEOUT)" >&2 ;; esac
       exit "$status" ) &
   fi
 done
