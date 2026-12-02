@@ -14,7 +14,3 @@ Policy = Delegate(writer, research, Assistant, \ _ @ Step(writer, write))
 -- A delegated call runs only once the work below it is done.
 assert Before({|result.assistant.summarise|}, {|allow.writer.research|}) [T= Policy
 assert Before({|result.searcher.browse|}, {|allow.assistant.search|}) [T= Policy
-
-Agent  = ||| r : Role @ ControllableCHAOS(r)
-System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
-                    <{|attempt|}, {|refuse|}>)

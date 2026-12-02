@@ -28,7 +28,3 @@ InReview =
 Approved =
      Permit(writer, publish, \ v @ if v == done then SKIP else Approved)
   [] Permit(writer, other, \ _ @ Approved)
-
-Agent  = ||| r : Role @ ControllableCHAOS(r)
-System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
-                    <{|attempt|}, {|refuse|}>)

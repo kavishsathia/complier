@@ -15,7 +15,3 @@ Policy = Work
 
 -- The advisor answers only when asked, once per question.
 assert Alternate({|attempt.developer.ask|}, {|attempt.advisor.answer|}) [T= Policy
-
-Agent  = ||| r : Role @ ControllableCHAOS(r)
-System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
-                    <{|attempt|}, {|refuse|}>)

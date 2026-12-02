@@ -10,7 +10,3 @@ Policy = Permit(writer, write, \ _ @ Review)
 Review = Permit(reviewer, check, Checked)
 Checked(big) = SKIP
 Checked(_)   = Policy
-
-Agent  = ||| r : Role @ ControllableCHAOS(r)
-System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
-                    <{|attempt|}, {|refuse|}>)

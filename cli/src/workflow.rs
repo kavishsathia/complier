@@ -72,7 +72,7 @@ fn about(path: &Path) -> Result<About> {
     Ok(toml::from_str(&text)?)
 }
 
-// Proves a workflow folder's spec (FDR) and units (CEL), as `machine up` would, then copies them into
+// Proves a workflow folder's spec (ProB) and units (CEL), as `machine up` would, then copies them into
 // the store. Nothing unproven is saved, and an existing workflow is only replaced with --replace.
 pub fn save(name: &str, source: &Path, description: &str, noticed: &str, replace: bool) -> Result<()> {
     valid("workflow name", name)?;

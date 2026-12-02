@@ -13,7 +13,3 @@ Policy = FanOut(<Step(security, review), Step(style, review), Step(performance, 
 assert Before({|result.security.review|}, {|attempt.summariser|}) [T= Policy
 assert Before({|result.style.review|}, {|attempt.summariser|}) [T= Policy
 assert Before({|result.performance.review|}, {|attempt.summariser|}) [T= Policy
-
-Agent  = ||| r : Role @ ControllableCHAOS(r)
-System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
-                    <{|attempt|}, {|refuse|}>)

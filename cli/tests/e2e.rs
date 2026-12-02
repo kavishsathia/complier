@@ -1,9 +1,8 @@
-// End to end, on the real binary, daemon, hooks, FDR and CEL backend, in a throwaway HOME: no
+// End to end, on the real binary, daemon, hooks, ProB and CEL backend, in a throwaway HOME: no
 // credentials, and nothing outside the temp directory is touched. Each agent tool call is sent
 // through `complier hook pre-tool-use` exactly as Claude Code sends it (the hook's JSON on stdin,
 // its decision on stdout). complier never contacts a service itself, so no server runs here. Needs
-// the CEL backend (cel/build.sh) and complier-fdr built against a licensed FDR
-// (fdr/build-complier-fdr.sh). Every complier process runs with a PATH that holds nothing, so
+// the CEL backend (cel/build.sh) and ProB (prob/fetch.sh). Every complier process runs with a PATH that holds nothing, so
 // nothing in loading, proving or classifying a unit can be running another program.
 
 use serde_json::{json, Value};
@@ -13,10 +12,6 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_complier");
-
-fn dirs_home() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
-}
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
@@ -44,11 +39,6 @@ impl Env {
         let _ = std::fs::remove_dir_all(&home);
         let path = home.join("empty-path");
         std::fs::create_dir_all(&path).unwrap();
-        // FDR reads its licence from $HOME/.config/fdr: lend it the real one, read-only.
-        if let Some(real) = dirs_home().map(|h| h.join(".config/fdr")).filter(|d| d.is_dir()) {
-            std::fs::create_dir_all(home.join(".config")).unwrap();
-            std::os::unix::fs::symlink(real, home.join(".config/fdr")).unwrap();
-        }
         let mut up = Command::new(BIN);
         up.env("HOME", &home).env("PATH", &path);
         for (k, v) in extra {
@@ -172,7 +162,7 @@ fn yaml_units_are_proven_and_every_mcp_call_is_checked_by_the_hook() {
     assert!(ok, "{out}");
     let log = env.log("m");
     let policy = log.iter().find(|e| e["kind"] == "policy").unwrap();
-    assert!(policy["report"].as_str().unwrap().contains("admitted: FDR proved the policy"), "{policy}");
+    assert!(policy["report"].as_str().unwrap().contains("admitted: ProB proved the policy"), "{policy}");
     let admissions: Vec<Value> = log.into_iter().filter(|e| e["kind"] == "admission").collect();
     assert_eq!(admissions.len(), 2, "{admissions:#?}");
     let report = admissions[0]["report"].as_str().unwrap();
@@ -278,7 +268,7 @@ fn unproven_policies_bad_units_and_missing_machines_let_nothing_through() {
     let (ok, out) = env.machine_up("bad", "writer.csp", &[unknown.to_str().unwrap()]);
     assert!(!ok && out.contains("unknown.yaml:3:23: translate.tools: delete-everything isn't a tool of fake"), "{out}");
 
-    // FDR refuses a policy that leaves an attempt unanswered, with its counterexample...
+    // ProB refuses a policy that leaves an attempt unanswered, with its counterexample...
     let (ok, out) = env.machine_up("bad", "unanswered.csp", &["fake.yaml"]);
     assert!(!ok && out.contains("isn't admitted") && out.contains("✗ every attempt the policy takes is answered"), "{out}");
     assert!(out.contains("attempt.replaced"), "{out}");
@@ -312,10 +302,10 @@ fn unproven_policies_bad_units_and_missing_machines_let_nothing_through() {
 }
 
 #[test]
-fn without_fdr_no_machine_starts() {
-    let env = Env::with("nofdr", &[("COMPLIER_FDR", "/nonexistent/backend.json")]);
+fn without_prob_no_machine_starts() {
+    let env = Env::with("noprob", &[("COMPLIER_PROB", "/nonexistent/probcli")]);
     let (ok, out) = env.machine_up("m", "writer.csp", &["fake.yaml"]);
-    assert!(!ok && out.contains("no FDR backend") && out.contains("cocotec.io"), "{out}");
+    assert!(!ok && out.contains("can't find ProB") && out.contains("prob.hhu.de"), "{out}");
 }
 
 #[test]
@@ -446,7 +436,7 @@ fn a_saved_workflow_applied_to_a_session_constrains_its_built_in_tools_until_it_
     let (ok, text) = session_call(&env, session, "Bash", bash("complier workflow apply t"), true);
     assert!(!ok && text.starts_with("\"ask\""), "{text}");
 
-    // Nothing unproven is saved: a unit naming its service by path, or a spec FDR rejects.
+    // Nothing unproven is saved: a unit naming its service by path, or a spec ProB rejects.
     let bad = env.home.join("bad");
     std::fs::create_dir_all(&bad).unwrap();
     std::fs::copy(fixture("unsafe.csp"), bad.join("policy.csp")).unwrap();
@@ -456,7 +446,7 @@ fn a_saved_workflow_applied_to_a_session_constrains_its_built_in_tools_until_it_
     assert!(!env.home.join(".complier/workflows/bad").exists());
 
     let (ok, out) = env.complier(&["workflow", "save", "tbc", example, "--description", "tests pass before a commit", "--noticed", "fix the bug, run the tests, commit"]);
-    assert!(ok && out.contains("admitted: FDR proved") && out.contains("saved workflow tbc"), "{out}");
+    assert!(ok && out.contains("admitted: ProB proved") && out.contains("saved workflow tbc"), "{out}");
     let (ok, out) = env.complier(&["workflow", "save", "tbc", example, "--description", "again"]);
     assert!(!ok && out.contains("--replace"), "{out}");
     let (_, out) = env.complier(&["workflow", "ls"]);
