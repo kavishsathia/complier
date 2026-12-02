@@ -1,0 +1,14 @@
+-- Not admissible: after one write, the writer is only ever denied, and it hasn't finished.
+datatype Role  = writer | reviewer
+datatype Act   = write | finish
+datatype Value = done | failed
+Returns(_) = {done, failed}
+
+Policy     = Writer ||| Work(reviewer)
+Work(r)    = Permit(r, write, \ _ @ Work(r)) [] Permit(r, finish, \ _ @ Work(r))
+Writer     = Permit(writer, write, \ _ @ OnlyDenied)
+OnlyDenied = Deny(writer, write, OnlyDenied)
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

@@ -77,6 +77,7 @@ Those names (and anything starting with `Complier`) are reserved. A spec without
 | every attempt the policy takes is answered with allow or deny, and every result it can return is accepted | `ComplierHandshake [FD= Policy` |
 | no agent is left waiting for a verdict | `System :[deadlock free [F]]` |
 | each verdict is determined | `Policy :[deterministic [FD]]` |
+| with roles and `finish` in `Act`: if an agent's last allowed action wasn't finish and it has no call of its own running, it must be allowed to do something | `ComplierNoStuck [F= Policy`, on a second load of the spec where a `Deny`'s attempt is `tried`, so only attempts the policy can allow count |
 | the spec's own properties hold | every `assert` in the spec, e.g. `Safe [T= System \ diff(Events, {\|allow\|})` |
 
 A failed check comes back with FDR's counterexample trace. Then `normal(Policy)` is compiled and

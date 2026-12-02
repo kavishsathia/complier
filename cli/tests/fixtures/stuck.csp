@@ -1,0 +1,17 @@
+-- Not admissible: while the writer drafts, the reviewer is allowed nothing, not even to finish.
+datatype Role  = writer | reviewer
+datatype Act   = edit | finish | review
+datatype Value = done | failed | approved | rejected
+Returns(finish) = {done}
+Returns(review) = {approved, rejected, failed}
+Returns(_)      = {done, failed}
+
+Policy    = Writing
+Writing   = Permit(writer, edit, \ _ @ Drafted) [] Deny(writer, finish, Writing)
+Drafted   = Permit(writer, edit, \ _ @ Drafted) [] Permit(writer, finish, \ _ @ Reviewing)
+Reviewing = Permit(reviewer, review, \ v @ if v == approved then SKIP else if v == rejected then Writing else Reviewing)
+         [] Deny(writer, edit, Reviewing)
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

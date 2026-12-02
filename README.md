@@ -48,7 +48,8 @@ Live demo and walkthrough: [complier.dev](https://www.complier.dev)
 
   At `machine up`, FDR checks that `Agent` is `ControllableCHAOS` (one per role) and `System` is that
   composition (so every property is proven against the most general agent), that the policy
-  answers every attempt it takes, can't leave an agent waiting, is deterministic, and passes the
+  answers every attempt it takes, can't leave an agent waiting, is deterministic, with `finish`
+  can't leave an agent unable to do anything unless it finished, and passes the
   spec's own assertions, then compiles it into an automaton. The daemon only walks that automaton;
   complier doesn't interpret CSP itself.
 - **Allow, deny or refuse.** A call becomes `attempt.<role>.<action>`. If the policy offers it, the

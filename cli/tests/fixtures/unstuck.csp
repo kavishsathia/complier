@@ -1,0 +1,12 @@
+-- Admissible: each agent works on its own, and can always write or finish.
+datatype Role  = writer | reviewer
+datatype Act   = write | finish
+datatype Value = done | failed
+Returns(_) = {done, failed}
+
+Policy  = ||| r : Role @ Work(r)
+Work(r) = Permit(r, write, \ _ @ Work(r)) [] Permit(r, finish, \ _ @ Work(r))
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

@@ -634,6 +634,23 @@ fn the_pattern_library_examples_are_admitted() {
     }
 }
 
+// With roles and `finish`: if an agent's last allowed action wasn't finish and it has no call of its
+// own running, it must be allowed to do something. FDR refuses a policy that leaves one stuck.
+#[test]
+fn no_agent_is_left_unable_to_do_anything_unless_it_finished() {
+    let env = Env::new("stuck");
+    let rule = "✗ if an agent's last allowed action wasn't finish and it has no call of its own running, it must be allowed to do something";
+    // The reviewer is allowed nothing while the writer drafts.
+    let (ok, out) = env.complier(&["machine", "up", "stuck", "--spec", fixture("stuck.csp").to_str().unwrap()]);
+    assert!(!ok && out.contains("isn't admitted") && out.contains(rule) && out.contains("trace <>"), "{out}");
+    // A denied attempt isn't a move: the writer, only ever denied, is stuck.
+    let (ok, out) = env.complier(&["machine", "up", "denied", "--spec", fixture("denied.csp").to_str().unwrap()]);
+    assert!(!ok && out.contains(rule) && out.contains("result.writer.write.done"), "{out}");
+    // Agents that can always work or finish are admitted.
+    let (ok, out) = env.complier(&["machine", "up", "unstuck", "--spec", fixture("unstuck.csp").to_str().unwrap()]);
+    assert!(ok, "{out}");
+}
+
 // A daemon started from a folder that's later removed (as a demo's is, when the launcher launches it
 // again) still proves units: the JVM behind the CEL backend can't start in a removed folder.
 #[test]

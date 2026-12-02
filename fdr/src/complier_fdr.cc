@@ -26,7 +26,10 @@
 //      every property is proven against the most general agent; the policy answers every attempt it
 //      takes with allow or deny, and then accepts every value that call can return
 //      (ComplierHandshake [FD= Policy); System can't deadlock; Policy is deterministic; and every
-//      assertion in SPEC.csp passes. A failure comes back with FDR's counterexample trace.
+//      assertion in SPEC.csp passes. With roles and `finish` in Act, also: if an agent's last allowed
+//      action wasn't finish and it has no call of its own running, it must be allowed to do something
+//      (ComplierNoStuck [F= Policy, on a second load of the spec where a Deny's attempt is `tried`, so
+//      an `attempt` is one the policy can allow). A failure comes back with FDR's counterexample trace.
 //   2. compilation: normal(Policy), walked breadth first. The daemon gets every state and transition.
 //      A refusal (an attempt the current state doesn't offer) leaves the state where it is, which is
 //      what ComplierGuard(Policy) = Policy ||| RUN({refuse}) under prioritise means; so the automaton
@@ -39,6 +42,7 @@
 // FDR is not part of complier: build this against your own FDR install and licence (fdr/README.md).
 #include <fdr/fdr.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <deque>
 #include <fstream>
@@ -136,6 +140,31 @@ ComplierDue(r) = SKIP |~| STOP |~| (|~| x : Act @ allow.r.x -> ([] v : Returns(x
 ComplierResults(r) = ComplierChaos(diff(Events, {|allow.r, result.r|})) ||| ComplierDue(r)
 )csp";
 
+// The Deny of ROLE_PRELUDE, and the one the no-stuck check loads instead: a denied attempt is
+// `tried`, so every `attempt` left in the policy is one it can allow.
+const char* const ROLE_DENY = "Deny(r, x, P)   = attempt.r.x -> deny.r.x -> P";
+const char* const TRIED_DENY = "channel tried : Role.Act\nDeny(r, x, P)   = tried.r.x -> deny.r.x -> P";
+
+// If an agent's last allowed action wasn't finish and it has no call of its own running, it must be
+// allowed to do something. B: roles with a call of their own running (attempt or tried, until its
+// deny or result). F: roles whose last allowed action was finish (it changes on a result: a denied
+// call isn't allowed). I: the instant between an attempt and its verdict, which the daemon answers
+// together: nobody is owed anything there. Every other role is owed a move: the policy can't refuse
+// all of its attempts.
+const char* const NO_STUCK = R"csp(
+ComplierNoStuck = ComplierTrack({}, {}, false)
+ComplierTrack(B, F, I) =
+    ((if I then STOP else ([] r : diff(Role, union(B, F)) @ (|~| x : Act @ attempt.r.x -> ComplierNext(B, F, attempt.r.x))))
+     [] (STOP |~| (|~| e : Events @ e -> ComplierNext(B, F, e))))
+    |~| SKIP
+ComplierNext(B, F, e) = let (B2, F2, I2) = complier_after(B, F, e) within ComplierTrack(B2, F2, I2)
+complier_after(B, F, attempt.r.x)  = (union(B, {r}), F, true)
+complier_after(B, F, tried.r.x)    = (union(B, {r}), F, true)
+complier_after(B, F, deny.r.x)     = (diff(B, {r}), F, false)
+complier_after(B, F, result.r.x.v) = (diff(B, {r}), if x == finish then union(F, {r}) else diff(F, {r}), false)
+complier_after(B, F, _)            = (B, F, false)
+)csp";
+
 // complier's pattern library (patterns/patterns.csp), built in by fdr/build-complier-fdr.sh. A spec
 // with roles gets it with `include "patterns.csp"`.
 const char* const PATTERNS =
@@ -216,11 +245,13 @@ public:
     }
 
 private:
-    std::string event_name(FDR::LTS::CompiledEvent event) const
+    std::string event_name(FDR::LTS::CompiledEvent event) const { return event_name(*session_, event); }
+
+    static std::string event_name(FDR::Session& session, FDR::LTS::CompiledEvent event)
     {
         if (event == FDR::LTS::TAU)
             return "τ";
-        return session_->uncompile_event(event)->to_string();
+        return session.uncompile_event(event)->to_string();
     }
 
     void fail(const std::string& stage, const std::string& message)
@@ -254,6 +285,9 @@ private:
         }
         size_t slash = spec_path.find_last_of('/');
         std::string library_path = (slash == std::string::npos ? "" : spec_path.substr(0, slash + 1)) + PATTERNS_FILE;
+        spec_path_ = spec_path;
+        source_ = source.str();
+        library_path_ = library_path;
         try
         {
             warnings_ = session_->load_strings_as_file(spec_path, {{spec_path, text.str()}, {library_path, PATTERNS}});
@@ -315,7 +349,7 @@ private:
         return out;
     }
 
-    std::string counterexample(const FDR::Assertions::Assertion& assertion) const
+    static std::string counterexample(FDR::Session& session, const FDR::Assertions::Assertion& assertion)
     {
         for (const auto& c : assertion.counterexamples())
         {
@@ -334,10 +368,10 @@ private:
             std::string trace;
             for (FDR::LTS::CompiledEvent event : behaviour->trace())
                 if (event != FDR::LTS::INVALID_EVENT)
-                    trace += (trace.empty() ? "" : ", ") + event_name(event);
+                    trace += (trace.empty() ? "" : ", ") + event_name(session, event);
             std::string out = "trace <" + trace + ">";
             if (extra != FDR::LTS::INVALID_EVENT)
-                out += " then " + event_name(extra);
+                out += " then " + event_name(session, extra);
             return out;
         }
         return "";
@@ -345,13 +379,18 @@ private:
 
     bool check(const std::string& what, const std::shared_ptr<FDR::Assertions::Assertion>& assertion)
     {
+        return check(*session_, what, assertion);
+    }
+
+    bool check(FDR::Session& session, const std::string& what, const std::shared_ptr<FDR::Assertions::Assertion>& assertion)
+    {
         Check c{what, assertion->to_string(), false, ""};
         try
         {
             assertion->execute(nullptr);
             c.passed = assertion->passed();
             if (!c.passed)
-                c.detail = counterexample(*assertion);
+                c.detail = counterexample(session, *assertion);
         }
         catch (const FDR::Error& error)
         {
@@ -403,9 +442,33 @@ private:
         }
         ok = check("no agent is left waiting for a verdict (System can't deadlock)", "System :[deadlock free [F]]") && ok;
         ok = check("the policy is deterministic, so each verdict is determined", "Policy :[deterministic [FD]]") && ok;
+        if (roles_declared_ && std::find(acts_.begin(), acts_.end(), "finish") != acts_.end())
+            ok = no_stuck() && ok;
         for (const auto& assertion : session_->assertions())
             ok = check("the spec's own assertion", assertion) && ok;
         return ok ? EXIT_ADMITTED : EXIT_NOT_ADMITTED;
+    }
+
+    // The no-stuck rule, on a second load of the spec whose Deny makes a denied attempt `tried`.
+    bool no_stuck()
+    {
+        const std::string what = "if an agent's last allowed action wasn't finish and it has no call of its own running, "
+                                 "it must be allowed to do something";
+        const std::string text = "ComplierNoStuck [F= Policy";
+        std::string prelude = ROLE_PRELUDE;
+        size_t at = prelude.find(ROLE_DENY);
+        prelude.replace(at, std::string(ROLE_DENY).size(), TRIED_DENY);
+        try
+        {
+            FDR::Session copy;
+            copy.load_strings_as_file(spec_path_, {{spec_path_, source_ + "\n" + prelude + NO_STUCK}, {library_path_, PATTERNS}});
+            return check(copy, what, copy.parse_assertion(text).result());
+        }
+        catch (const FDR::Error& error)
+        {
+            checks_.push_back(Check{what, text, false, error.what()});
+            return false;
+        }
     }
 
     int compile(size_t max_states)
@@ -506,6 +569,7 @@ private:
     }
 
     std::shared_ptr<FDR::Session> session_;
+    std::string spec_path_, source_, library_path_;
     std::vector<std::string> warnings_, acts_, roles_, states_, transitions_;
     bool roles_declared_ = false;
     std::vector<Check> checks_;
