@@ -739,7 +739,7 @@ fn a_codex_agent_is_held_to_the_same_policy_with_its_own_tools() {
     // turn ends it counts as failed, and the agent is sent back to work.
     assert!(codex_call(&env, me, "apply_patch", patch.clone(), Codex::Lost).0);
     let (ok, text) = codex_call(&env, me, "Bash", bash("echo cargo test"), Codex::Runs);
-    assert!(!ok && text.contains("hasn't come back"), "{text}");
+    assert!(!ok && text.contains("hasn't come back") && text.contains("end your turn"), "{text}");
     let stop = codex_hook(&env, me, "stop", json!({ "session_id": "s", "hook_event_name": "Stop", "stop_hook_active": false }));
     assert!(stop.contains("\"block\"") && stop.contains("test"), "{stop}");
     assert_eq!(env.log("tbc").iter().filter(|e| e["kind"] == "result").last().unwrap()["event"], "result.edit.failed");

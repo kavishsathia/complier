@@ -264,7 +264,9 @@ pub fn patch_paths(patch: &str) -> Vec<String> {
 // and translated with an exit trap that prints the status, tagged with a nonce the daemon keeps for
 // that call, as the command's last line. The daemon reads the status back from the output (and
 // strips the line); a command whose output has no such line (it replaced the trap, or was killed)
-// counts as failed.
+// counts as failed. The status is only as honest as the command: one that reads the trap (`trap`
+// lists it, nonce included) can print a passing line itself. Codex's hooks give complier nothing
+// better to go on.
 pub fn wrap_command(command: &str, nonce: &str) -> String {
     format!("trap 'printf \"\\n[complier {nonce} exit %s]\\n\" \"$?\"' EXIT\n{command}")
 }

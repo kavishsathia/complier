@@ -723,8 +723,15 @@ fn call(daemon: &Daemon, machine: &str, role: &str, name: &str, args: &Value, to
         let mut all = daemon.machines.lock().unwrap();
         let m = all.get_mut(machine).ok_or_else(|| anyhow!("no machine named {machine}"))?;
         let verdict = m.attempt(role, &event.channel, &event.value, Call { tool: name, arguments: args, tool_use_id, nonce }, Some(translator))?;
-        (verdict.clone(), if verdict == Verdict::Held { m.held[role].id } else { 0 })
+        // In a harness that doesn't report failed calls, a call of this agent's own that failed stays
+        // in flight until its turn ends (Stop settles it), so a refusal because of it says so.
+        let lost = match &verdict {
+            Verdict::Refused(_) if !harness.reports_failures() => m.running.get(role).map(|p| p.event.clone()),
+            _ => None,
+        };
+        (verdict.clone(), if verdict == Verdict::Held { m.held[role].id } else { 0 }, lost)
     };
+    let (verdict, lost) = ((verdict.0, verdict.1), verdict.2);
     // A held call waits here, its agent's tool call with it, until the policy answers.
     let verdict = match verdict {
         (Verdict::Held, id) => wait_verdict(daemon, machine, id)?.0,
@@ -733,7 +740,14 @@ fn call(daemon: &Daemon, machine: &str, role: &str, name: &str, args: &Value, to
     match verdict {
         Verdict::Allowed => Ok(json!({ "allow": true, "event": translate::show(&event) })),
         Verdict::Denied => deny(format!("the policy denied this {tool} call ({}).", event.channel)),
-        Verdict::Refused(reason) => deny(format!("refused this {tool} call ({}): {reason}.", event.channel)),
+        Verdict::Refused(reason) => match lost {
+            Some(pending) => deny(format!(
+                "refused this {tool} call ({}): {reason}. {} doesn't tell complier when a call fails, so if your {pending} call failed, end your turn: complier then counts it as failed and you can go on.",
+                event.channel,
+                harness.name()
+            )),
+            None => deny(format!("refused this {tool} call ({}): {reason}.", event.channel)),
+        },
         Verdict::Held => unreachable!("wait_verdict returns the answer"),
     }
 }

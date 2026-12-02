@@ -198,9 +198,12 @@ What differs in Codex, and how complier handles it:
 - **Exit status**: Codex's PostToolUse gives a shell command's output but not its exit status, so each
   Bash call complier allowed and translated runs with an exit trap that prints the status under a
   per-call nonce; complier reads it back (and removes the line). No status line counts as failed.
+  The status is the command's own word, not Codex's: a command can read the trap and print a
+  passing status line itself, so an agent that means to can make a failed command count as passed.
 - **Failed calls**: Codex reports nothing for a call that errors (a patch that doesn't apply, a
   declined approval). Such a call stays in flight, so the agent's next call waits for it; when its turn
-  ends, the Stop hook counts it as failed.
+  ends, the Stop hook counts it as failed. The refusal tells the agent to end its turn if that call
+  failed.
 - **Denials** use `permissionDecision: "deny"`. Codex can't ask the user to confirm a command, so saving,
   applying or removing a workflow is refused there, with the exact command (and `--session`) for the user
   to run in their own terminal.
