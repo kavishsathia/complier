@@ -11,3 +11,7 @@ Policy = Refinement(2, Step(writer, draft), Judgement(critic, critique, {good}),
 
 -- The editor revises at most twice.
 assert AtMost(2, {|attempt.editor.revise|}) [T= Policy
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

@@ -1,15 +1,15 @@
-// The complier daemon: owns running machines. A machine is a spec's policy W as ProB compiled it
-// (prob.rs: ProB proves the policy, then Policy comes back as an explicit, deterministic automaton), plus the
+// The complier daemon: owns running machines. A machine is a spec's policy W as FDR compiled it
+// (fdr.rs: FDR proves the policy, then normal(Policy) comes back as an explicit automaton), plus the
 // spec's translation units. complier never interprets CSP: it only follows the automaton's edges.
 //
 // An agent's harness sends each tool call here before running it (`call`). The daemon translates it
 // with the units into an action x and attempts it, as ControllableCHAOS does against W under
 // prioritise:
 // - if W's current state offers attempt.x, W takes it and answers with its own allow.x or deny.x
-//   edge (ProB proved there is exactly one); the machine moves along both;
+//   edge (FDR proved there is exactly one); the machine moves along both;
 // - otherwise the attempt is refused, and W stays where it was.
 // An allowed call runs, and the harness sends its result here afterwards (`result`). The unit turns
-// it into a value v, and the machine follows W's result.x.v edge (ProB proved W accepts every value x
+// it into a value v, and the machine follows W's result.x.v edge (FDR proved W accepts every value x
 // can return). Until then, W takes no other attempt from that agent.
 // With roles, agents act at the same time: each role has at most one call in flight, and W may take
 // other roles' attempts meanwhile. W may also take an attempt and answer it only later, once other
@@ -20,7 +20,7 @@
 // Clients talk to it over a Unix socket, one JSON request and one JSON response per line.
 
 use crate::cel::Backend;
-use crate::prob::{self, Automaton};
+use crate::fdr::{self, Automaton};
 use crate::harness::{self, Harness};
 use crate::translate::{self, Translator};
 use crate::unit::{self, Unit};
@@ -145,7 +145,7 @@ struct Machine {
     // The admitted units, as they were when the machine started: later edits to their files don't
     // change what this machine allows.
     routes: Vec<UnitRoutes>,
-    // The policy as ProB compiled it, and where it is now.
+    // The policy as FDR compiled it, and where it is now.
     automaton: Automaton,
     state: usize,
     acts: Vec<String>,
@@ -383,7 +383,7 @@ impl Machine {
                             self.state = next;
                             Verdict::Denied
                         }
-                        // Taken, and answered only once other agents have acted (ProB proved the
+                        // Taken, and answered only once other agents have acted (FDR proved the
                         // answer comes before this role's next attempt).
                         (None, None) if !self.roles.is_empty() => {
                             self.state = taken;
@@ -392,7 +392,7 @@ impl Machine {
                             self.held.insert(role.to_string(), held);
                             Verdict::Held
                         }
-                        _ => bail!("ProB's automaton gives attempt.{key} no single verdict (state {taken}); this policy shouldn't have been admitted"),
+                        _ => bail!("FDR's automaton gives attempt.{key} no single verdict (state {taken}); this policy shouldn't have been admitted"),
                     }
                 }
             }
@@ -807,8 +807,8 @@ fn result(daemon: &Daemon, machine: &str, role: &str, tool_use_id: &str, ok: boo
 }
 
 fn machine_up(daemon: &Daemon, name: String, spec: &Path, units: Vec<PathBuf>) -> Result<Value> {
-    // ProB proves the policy and compiles it; the units are proven by the CEL backend.
-    let compiled = match prob::compile(spec)? {
+    // FDR proves the policy and compiles it; the units are proven by the CEL backend.
+    let compiled = match fdr::compile(spec)? {
         Ok(compiled) => compiled,
         Err(report) => bail!("{} isn't admitted:\n{report}", spec.display()),
     };
@@ -939,8 +939,8 @@ fn start_background(path: &Path) -> Result<UnixStream> {
 mod tests {
     use super::*;
 
-    // The compiled policy for: Permit(check_time, \ v @ (if v == failed then Policy else W(v))), where
-    // W(v) permits one edit and then stops. Written out by hand so these tests don't need ProB;
+    // normal(Policy) for: Permit(check_time, \ v @ (if v == failed then Policy else W(v))), where
+    // W(v) permits one edit and then stops. Written out by hand so these tests don't need FDR;
     // tests/e2e.rs runs the real thing.
     //   0 --attempt.check_time--> 1 --allow.check_time--> 2 --result.check_time.{ok,failed}--> 3 / 0
     //   3 --attempt.edit--> 4 --allow.edit--> 5 --result.edit.done--> 6 (no more attempts)

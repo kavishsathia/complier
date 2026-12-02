@@ -11,3 +11,7 @@ Policy = GeneratorCritic(Step(writer, draft), Judgement(critic, review, {pass}))
 
 -- Nothing is published before the critic has passed a draft.
 assert Before({result.critic.review.pass}, {|attempt.writer.publish|}) [T= Policy
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

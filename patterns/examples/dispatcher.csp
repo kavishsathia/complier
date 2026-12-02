@@ -19,3 +19,7 @@ Policy = Dispatcher(Route, Specialist)
 -- A specialist acts only on a request routed to it.
 assert Before({result.coordinator.route.to_billing}, {|attempt.billing|}) [T= Policy
 assert Before({result.coordinator.route.to_support}, {|attempt.support|}) [T= Policy
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

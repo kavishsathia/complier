@@ -1,7 +1,7 @@
 mod cel;
 mod codegen;
 mod config;
-mod prob;
+mod fdr;
 mod harness;
 mod install;
 mod daemon;
@@ -73,10 +73,10 @@ enum Command {
     /// Load a translation unit (YAML) and prove its translation with the CEL backend, as `machine up`
     /// does before running it, and print the report. Fails if the unit isn't admitted.
     Check { unit: PathBuf },
-    /// Check that complier can run here: Java and the CEL verifier, ProB, the plugin.
+    /// Check that complier can run here: Java and the CEL verifier, FDR and its licence, the plugin.
     Doctor,
-    /// Have ProB prove a spec's policy and compile it, as `machine up` does, and print the report.
-    /// Fails if the policy isn't admitted (prob/README.md).
+    /// Have FDR prove a spec's policy and compile it, as `machine up` does, and print the report.
+    /// Fails if the policy isn't admitted. Needs your own FDR (fdr/README.md).
     Verify { spec: PathBuf },
     /// Classify one tool call with an admitted unit's translation and print its event, without
     /// calling anything upstream.
@@ -376,11 +376,13 @@ fn doctor() -> Result<()> {
     let spec = std::env::temp_dir().join(format!("complier-doctor-{}.csp", std::process::id()));
     std::fs::write(&spec, concat!(
         "datatype Act = a\ndatatype Value = done\nReturns(_) = {done}\nPolicy = Permit(a, \\ _ @ Policy)\n",
+        "Agent = ControllableCHAOS\n",
+        "System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy), <{|attempt|}, {refuse}>)\n",
     ))?;
-    match prob::compile(&spec) {
-        Ok(Ok(compiled)) => line(true, "ProB", format!("proved and compiled a policy ({})", compiled.report.prob)),
-        Ok(Err(report)) => line(false, "ProB", report.problem.unwrap_or_else(|| "the test policy wasn't admitted".into())),
-        Err(e) => line(false, "ProB", format!("{e:#}")),
+    match fdr::compile(&spec) {
+        Ok(Ok(compiled)) => line(true, "FDR", format!("proved and compiled a policy ({})", compiled.report.fdr.split(" copyright").next().unwrap_or(""))),
+        Ok(Err(report)) => line(false, "FDR", report.problem.unwrap_or_else(|| "the test policy wasn't admitted".into())),
+        Err(e) => line(false, "FDR", format!("{e:#}")),
     }
     let _ = std::fs::remove_file(&spec);
     let plugin = plugin_dir();
@@ -402,7 +404,7 @@ fn doctor() -> Result<()> {
 }
 
 fn verify(spec: &Path) -> Result<()> {
-    match prob::compile(spec)? {
+    match fdr::compile(spec)? {
         Ok(compiled) => {
             println!("{}", compiled.report);
             println!("actions: {}; {} states", compiled.acts.join(", "), compiled.automaton.edges.len());
@@ -577,7 +579,7 @@ fn log(name: &str, follow: bool) -> Result<()> {
             "admission" => println!("{time}  admitted {}", text("unit")),
             "result" => println!("{time}  result   {:<48} → {}", text("event"), text("state")),
             "act" if text("outcome") == "held" => println!("{time}  act      {event:<48} held, until the policy answers"),
-            "policy" => println!("{time}  policy   {} ({} states, compiled by ProB)", text("spec"), entry["states"]),
+            "policy" => println!("{time}  policy   {} ({} states, compiled by FDR)", text("spec"), entry["states"]),
             "warning" => println!("{time}  warning  {}", text("warning")),
             "status" => println!("{time}  status   {:<48} {}", text("status"), text("reason")),
             _ if text("outcome") == "allowed" => println!("{time}  {kind:<7}  {event:<48} allowed → {}", text("state")),

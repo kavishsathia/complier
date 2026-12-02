@@ -31,3 +31,7 @@ SitsOut   = SKIP [] ([] x : Events @ x -> (if x == (result.planner.assign.done) 
 Idle(0)   = Anything
 Idle(n)   = SKIP [] ([] x : diff(Events, {|attempt.planner|}) @ x -> (if member(x, Submitted) then Idle(n - 1) else Idle(n)))
 assert SitsOut [T= Policy
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

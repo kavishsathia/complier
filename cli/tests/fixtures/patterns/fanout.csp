@@ -8,3 +8,7 @@ Returns(check) = {big, small, failed}
 Returns(_)     = {done, failed}
 
 Policy = FanOut(<Step(left, write), Step(right, write)>, Step(gatherer, check))
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

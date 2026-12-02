@@ -13,3 +13,7 @@ Policy = Pipeline(<Stage(parser, parse), Stage(extractor, extract), Stage(summar
 -- Each stage acts only once the stage before it has succeeded.
 assert Before({result.parser.parse.done}, {|attempt.extractor|}) [T= Policy
 assert Before({result.extractor.extract.done}, {|attempt.summariser|}) [T= Policy
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)

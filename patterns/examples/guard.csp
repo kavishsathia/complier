@@ -13,3 +13,7 @@ Policy = Permit(agent, draft, \ _ @ Policy)
 
 -- Every send that runs was approved by the judge, each by its own approval.
 assert Alternate({result.judge.review.approve}, {allow.agent.send}) [T= Policy
+
+Agent  = ||| r : Role @ ControllableCHAOS(r)
+System = prioritise(Agent [| {|attempt, allow, deny, result, refuse|} |] ComplierGuard(Policy),
+                    <{|attempt|}, {|refuse|}>)
